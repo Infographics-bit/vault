@@ -42,7 +42,9 @@ async function open1(n,b,K){
  if(!await crypto.subtle.verify("HMAC",K.mac,b.subarray(b.length-32),all))throw new WrongKey();
  var z=await crypto.subtle.decrypt({name:"AES-CBC",iv:b.subarray(4,20)},K.aes,b.subarray(20,b.length-32));
  return new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).text()}
-function run(code){var s=document.createElement("script");s.textContent=code;document.documentElement.appendChild(s);s.remove()}
+/* a data file is one assignment: reading its value directly is quicker than running it as a script */
+function run(code){var m=/^\uFEFF?window\.(IV_[A-Z]+)=/.exec(code.slice(0,60));if(m)try{window[m[1]]=JSON.parse(code.slice(m[0].length).replace(/;\s*$/,""));return}catch(e){}
+ var s=document.createElement("script");s.textContent=code;document.documentElement.appendChild(s);s.remove()}
 /* keys that cannot be read back out, kept only when the box is ticked */
 function store(mode,act){return new Promise(function(done,fail){var o=indexedDB.open("iv-lock",1);o.onupgradeneeded=function(){o.result.createObjectStore("k")};o.onerror=function(){fail(o.error)};
  o.onsuccess=function(){var t=o.result.transaction("k",mode),q=act(t.objectStore("k"));t.oncomplete=function(){o.result.close();done(q.result)};t.onerror=function(){o.result.close();fail(t.error)}}})}
