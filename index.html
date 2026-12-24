@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Idea Vault</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#15161a;--mut:#4a4d55;--field:#85888f;--go:#c8102e;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121317;--card:#1a1b20;--ink:#f2f1ed;--mut:#b9bbc3;--field:#7d8089}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",sans-serif}
+main{width:100%;max-width:380px;background:var(--card);border-radius:14px;padding:30px 28px}h1{margin:0 0 18px;font-size:26px;line-height:1.2}
+label{font-weight:600;display:block;margin:0 0 6px}.f{display:flex;gap:8px}input[type=password],input[type=text]{flex:1;min-width:0;font:inherit;padding:11px 13px;border:1px solid var(--field);border-radius:9px;background:var(--card);color:var(--ink)}
+button{font:inherit;font-weight:600;border-radius:9px;padding:11px 16px;cursor:pointer;border:1px solid var(--field);background:var(--card);color:var(--ink)}#go{width:100%;background:var(--go);border-color:var(--go);color:#fff;margin-top:18px}button:disabled{opacity:.6;cursor:default}
+.k{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:16px 0 0;cursor:pointer}.k input{width:18px;height:18px;margin:4px 0 0;flex:none}.k small{display:block;color:var(--mut);font-size:14px}
+#m{margin:14px 0 0;min-height:26px}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+</style></head><body><main><h1>Idea Vault</h1>
+<form id="f"><label for="p">Password</label><div class="f"><input id="p" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required autofocus><button type="button" id="s" aria-pressed="false">Show</button></div>
+<label class="k"><input type="checkbox" id="k"><span>Keep me signed in on this device<small>Only on a computer or phone that is yours.</small></span></label>
+<button id="go">Open</button><p id="m" role="status"></p></form></main>
+<script>(function(){"use strict";
+var SALT="FwW2HF5TQMqNbgznEfu4pA==",ROUNDS=+"600000",$=function(i){return document.getElementById(i)},say=function(t){$("m").textContent=t},
+ enc=new TextEncoder(),KEYS=null,FILES={"vault-data.js":"v.bin","sansad-data.js":"s.bin","news-data.js":"n.bin"},early={};
+function WrongKey(){}
+/* the three kinds of trouble have different words: no connection, wrong password, old browser */
+async function get(n){var r;try{r=await fetch(n,{cache:"no-cache"})}catch(e){throw new Error("The app could not be downloaded. Check your connection and try again.")}
+ if(!r.ok)throw new Error("The app could not be downloaded ("+r.status+"). Try again in a few minutes.");return new Uint8Array(await r.arrayBuffer())}
+async function mac(raw,label){var k=await crypto.subtle.importKey("raw",raw,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return crypto.subtle.sign("HMAC",k,enc.encode(label))}
+async function derive(pw){
+ var base=await crypto.subtle.importKey("raw",enc.encode(pw.normalize("NFC")),"PBKDF2",false,["deriveBits"]),
+  raw=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Uint8Array.from(atob(SALT),function(c){return c.charCodeAt(0)}),iterations:ROUNDS},base,256);
+ return{salt:SALT,aes:await crypto.subtle.importKey("raw",await mac(raw,"enc"),"AES-CBC",false,["decrypt"]),mac:await crypto.subtle.importKey("raw",await mac(raw,"mac"),{name:"HMAC",hash:"SHA-256"},false,["verify"])}}
+async function open1(n,b,K){
+ if(b.length<68||String.fromCharCode(b[0],b[1],b[2],b[3])!=="IVL1")throw new Error("The app file is damaged. Try again in a few minutes.");
+ var label=enc.encode(n+"\n"),body=b.subarray(0,b.length-32),all=new Uint8Array(label.length+body.length);all.set(label);all.set(body,label.length);
+ if(!await crypto.subtle.verify("HMAC",K.mac,b.subarray(b.length-32),all))throw new WrongKey();
+ var z=await crypto.subtle.decrypt({name:"AES-CBC",iv:b.subarray(4,20)},K.aes,b.subarray(20,b.length-32));
+ return new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).text()}
+function run(code){var s=document.createElement("script");s.textContent=code;document.documentElement.appendChild(s);s.remove()}
+/* keys that cannot be read back out, kept only when the box is ticked */
+function store(mode,act){return new Promise(function(done,fail){var o=indexedDB.open("iv-lock",1);o.onupgradeneeded=function(){o.result.createObjectStore("k")};o.onerror=function(){fail(o.error)};
+ o.onsuccess=function(){var t=o.result.transaction("k",mode),q=act(t.objectStore("k"));t.oncomplete=function(){o.result.close();done(q.result)};t.onerror=function(){o.result.close();fail(t.error)}}})}
+async function enter(K){
+ var names=["a.bin","v.bin","s.bin","n.bin"],B=await Promise.all(names.map(function(n){var p=early[n]||get(n);early[n]=null;return p})),
+  T=[await open1(names[0],B[0],K)].concat(await Promise.all([1,2,3].map(function(i){return open1(names[i],B[i],K)})).catch(function(x){throw x instanceof WrongKey?new Error("Your password is right, but part of the app is damaged or still updating. Try again in a few minutes."):x}));
+ KEYS=K;T.slice(1).forEach(run);
+ window.IV_LOCK={load:async function(name){var n=FILES[name];if(!n)throw new Error("Could not read "+name);try{run(await open1(n,await get(n),KEYS))}catch(e){throw e instanceof WrongKey?new Error("The password has changed. Reload the page to sign in again."):e}},
+  out:async function(){try{await store("readwrite",function(s){return s.delete("key")})}catch(e){console.warn(e)}location.reload()}};
+ document.open();document.write(T[0]);document.close()}
+["a.bin","v.bin","s.bin","n.bin"].forEach(function(n){early[n]=get(n);early[n].catch(function(){})});
+$("s").onclick=function(){var on=$("p").type==="password";$("p").type=on?"text":"password";this.textContent=on?"Hide":"Show";this.setAttribute("aria-pressed",on)};
+$("f").onsubmit=async function(e){e.preventDefault();$("go").disabled=true;say("Opening\u2026");
+ try{var K=await derive($("p").value.trim());
+  if($("k").checked)try{await open1("a.bin",await(early["a.bin"]||(early["a.bin"]=get("a.bin"))),K);await store("readwrite",function(s){return s.put(K,"key")})}catch(x){if(x instanceof WrongKey)throw x;console.warn(x)}
+  await enter(K)}
+ catch(x){early={};$("go").disabled=false;say(x instanceof WrongKey?"That password is not right. Try again.":x.message||"Something went wrong. Try again.");if(x instanceof WrongKey){$("p").select()}}};
+if(!window.crypto||!crypto.subtle||!window.DecompressionStream){$("go").disabled=true;say("This browser is too old, or the page was not opened over a secure (https) link. Use a current Chrome, Edge, Firefox or Safari.");return}
+(async function(){var K;try{K=await store("readonly",function(s){return s.get("key")})}catch(e){return}
+ if(!K)return;if(K.salt!==SALT){say("The password has changed. Enter the new one.");return}
+ $("go").disabled=true;say("Opening\u2026");try{await enter(K)}catch(x){early={};$("go").disabled=false;say(x instanceof WrongKey?"Enter the password again.":x.message)}})()
+})()</script></body></html>
