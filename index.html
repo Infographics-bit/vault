@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Idea Vault</title>
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Idea Vault</title><link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#c8102e">
 <style>
 :root{--bg:#f7f7f5;--card:#fff;--ink:#15161a;--mut:#4a4d55;--field:#85888f;--go:#c8102e;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#121317;--card:#1a1b20;--ink:#f2f1ed;--mut:#b9bbc3;--field:#7d8089}}
@@ -9,15 +9,25 @@ main{width:100%;max-width:380px;background:var(--card);border-radius:14px;paddin
 label{font-weight:600;display:block;margin:0 0 6px}.f{display:flex;gap:8px}input[type=password],input[type=text]{flex:1;min-width:0;font:inherit;padding:11px 13px;border:1px solid var(--field);border-radius:9px;background:var(--card);color:var(--ink)}
 button{font:inherit;font-weight:600;border-radius:9px;padding:11px 16px;cursor:pointer;border:1px solid var(--field);background:var(--card);color:var(--ink)}#go{width:100%;background:var(--go);border-color:var(--go);color:#fff;margin-top:18px}button:disabled{opacity:.6;cursor:default}
 .k{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:16px 0 0;cursor:pointer}.k input{width:18px;height:18px;margin:4px 0 0;flex:none}.k small{display:block;color:var(--mut);font-size:14px}
-#m{margin:14px 0 0;min-height:26px}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#in button{width:100%}#iw{margin:0;font-size:14px;color:var(--mut)}#m{margin:14px 0 0;min-height:26px}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 </style></head><body><main><h1>Idea Vault</h1>
 <form id="f"><label for="p">Password</label><div class="f"><input id="p" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required autofocus><button type="button" id="s" aria-pressed="false">Show</button></div>
 <label class="k"><input type="checkbox" id="k"><span>Keep me signed in on this device<small>Only on a computer or phone that is yours.</small></span></label>
-<button id="go">Open</button><p id="m" role="status"></p></form></main>
+<button id="go">Open</button><p id="m" role="status"></p></form><div id="in" hidden><button type="button" id="ib">Install on this phone</button></div><p id="iw" hidden>To put Idea Vault on your home screen, open this page in Chrome itself. Here it is open inside another app.</p></main>
 <script>(function(){"use strict";
 var SALT="kEe3HQGpGEC8uEiX2DV2tg==",ROUNDS=+"600000",$=function(i){return document.getElementById(i)},say=function(t){$("m").textContent=t},
  enc=new TextEncoder(),KEYS=null,FILES={"vault-data.js":"v.bin","sansad-data.js":"s.bin","news-data.js":"n.bin"},early={};
 function WrongKey(){}
+/* Chrome says when the app can be installed. Phones only; the offer moves into the app once it is open */
+var ASK=null,INAPP=false,small=function(){return matchMedia("(max-width:759px)").matches};
+function offer(){if(!ASK||!small())return;if(!INAPP){if($("in"))$("in").hidden=false;return}
+ try{if(localStorage.getItem("iv-noinstall"))return}catch(e){}
+ var m=document.querySelector("main");if(!m||$("ivin"))return;var b=document.createElement("div");b.id="ivin";b.className="strip";b.style.cssText="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 16px";
+ b.innerHTML='<span style="flex:1 1 150px">Put Idea Vault on your home screen</span><button type="button" class="alt">Install</button><button type="button" class="link">Not now</button>';
+ var B=b.querySelectorAll("button");B[0].onclick=install;B[1].onclick=function(){try{localStorage.setItem("iv-noinstall","1")}catch(e){}b.remove()};m.insertBefore(b,m.firstChild)}
+async function install(){var a=ASK;if(!a)return;ASK=null;a.prompt();try{await a.userChoice}catch(e){}["in","ivin"].forEach(function(i){if($(i))$(i).hidden=true;if(i==="ivin"&&$(i))$(i).remove()})}
+function listen(){addEventListener("beforeinstallprompt",function(e){e.preventDefault();ASK=e;offer()})}
+listen();$("ib").onclick=install;if(/; wv\)/.test(navigator.userAgent))$("iw").hidden=false;
 /* the three kinds of trouble have different words: no connection, wrong password, old browser */
 async function get(n){var r;try{r=await fetch(n,{cache:"no-cache"})}catch(e){throw new Error("The app could not be downloaded. Check your connection and try again.")}
  if(!r.ok)throw new Error("The app could not be downloaded ("+r.status+"). Try again in a few minutes.");return new Uint8Array(await r.arrayBuffer())}
@@ -42,7 +52,10 @@ async function enter(K){
  KEYS=K;T.slice(1).forEach(run);
  window.IV_LOCK={load:async function(name){var n=FILES[name];if(!n)throw new Error("Could not read "+name);try{run(await open1(n,await get(n),KEYS))}catch(e){throw e instanceof WrongKey?new Error("The password has changed. Reload the page to sign in again."):e}},
   out:async function(){try{await store("readwrite",function(s){return s.delete("key")})}catch(e){console.warn(e)}location.reload()}};
- document.open();document.write(T[0]);document.close()}
+ document.open();document.write(T[0]);document.close();
+ /* the page has been replaced: tell the browser again that this is an app */
+ INAPP=true;listen();[["manifest","app.webmanifest"],["apple-touch-icon","icon-192.png"]].forEach(function(x){var l=document.createElement("link");l.rel=x[0];l.href=x[1];document.head.appendChild(l)});
+ if(document.readyState==="loading")addEventListener("DOMContentLoaded",offer);else offer()}
 ["a.bin","v.bin","s.bin","n.bin"].forEach(function(n){early[n]=get(n);early[n].catch(function(){})});
 $("s").onclick=function(){var on=$("p").type==="password";$("p").type=on?"text":"password";this.textContent=on?"Hide":"Show";this.setAttribute("aria-pressed",on)};
 $("f").onsubmit=async function(e){e.preventDefault();$("go").disabled=true;say("Opening\u2026");
